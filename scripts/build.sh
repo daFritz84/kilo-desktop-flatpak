@@ -12,7 +12,8 @@ if [ -z "$VERSION" ]; then
     exit 1
 fi
 
-flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# User remote: works without the system bus (needed inside distrobox/toolbox).
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 mkdir -p .cache dist
 flatpak-builder build "$MANIFEST" \
