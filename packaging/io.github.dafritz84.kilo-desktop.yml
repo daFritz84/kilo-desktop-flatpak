@@ -50,14 +50,16 @@ modules:
   # the sha256 pin is enforced by flatpak-builder either way. extract-rpm.sh
   # discovers the app layout and fails loudly if it drifts.
   #
-  # IMPORTANT: flatpak-builder's post-process stage rewrites every executable
-  # ELF in place (strip, then eu-strip debug extraction). That corrupts the
-  # .bun payload embedded in the bun-standalone Kilo CLI: the binary then
-  # reports the bare bun version and the server exits 1. is_elf_file() in
-  # builder-utils.c skips files whose name ends in ".zip" and non-regular
-  # files, so the CLI is staged as bin/kilo.zip (left untouched) and the
-  # expected bin/kilo path is a symlink to it.
+  # The bundled Kilo CLI is a bun-standalone binary whose app payload lives in
+  # a custom .bun section. flatpak-builder's post-process rewrites executable
+  # ELFs in place (strip, then eu-strip debug extraction), which corrupts that
+  # payload and makes the CLI report the bare bun version (server then exits
+  # 1). Upstream issue flatpak/flatpak-builder#795; the manifest-level fix is
+  # to disable stripping and debuginfo extraction for this module.
   - name: kilo-desktop
+    build-options:
+      strip: false
+      no-debuginfo: true
     buildsystem: simple
     build-commands:
       - bsdtar -xf kilo-desktop-1.0.2-1.x86_64.rpm
@@ -70,16 +72,6 @@ modules:
         GOT=$("$BIN" --version)
         if [ "$GOT" != "$WANT" ]; then
             echo "FATAL: staged CLI version $GOT != $WANT; RPM extraction corrupted" >&2
-            exit 1
-        fi
-        mv "$BIN" "$BIN.zip"
-        ln -s kilo.zip "$BIN"
-        if [ ! -x "$BIN.zip" ]; then
-            echo "FATAL: staged CLI not executable after rename" >&2
-            exit 1
-        fi
-        if [ "$("$BIN" --version)" != "$WANT" ]; then
-            echo "FATAL: staged CLI broken after rename" >&2
             exit 1
         fi
     post-install:
