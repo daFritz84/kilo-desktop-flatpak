@@ -57,7 +57,7 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder desktop-file-validate xvfb libxml2-utils
+          sudo apt-get install -y flatpak flatpak-builder desktop-file-utils xvfb libxml2-utils
       - name: Build Flatpak and export bundle
         run: scripts/build.sh
       - name: Smoke tests
