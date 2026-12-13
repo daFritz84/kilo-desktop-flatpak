@@ -60,6 +60,8 @@ jobs:
           sudo apt-get install -y flatpak flatpak-builder desktop-file-utils xvfb libxml2-utils
       - name: Build Flatpak and export bundle
         run: scripts/build.sh
+      - name: Allow unprivileged user namespaces (Ubuntu 24.04 AppArmor restriction)
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Smoke tests
         run: scripts/test.sh smoke
       - name: Upload bundle

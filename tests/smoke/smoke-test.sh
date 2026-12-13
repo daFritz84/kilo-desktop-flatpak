@@ -37,17 +37,30 @@ done
 
 echo "smoke: launching under xvfb"
 LOG=$(mktemp)
-xvfb-run -a flatpak run --verbose "$APP_ID" >"$LOG" 2>&1 &
-APP_PID=$!
-
 alive=0
-for _ in 1 2 3 4 5 6; do
-    sleep 5
-    if kill -0 "$APP_PID" 2>/dev/null; then
-        alive=1
-        break
-    fi
-done
+APP_PID=
+launch_app() {
+    # shellcheck disable=SC2086
+    xvfb-run -a flatpak run --verbose "$APP_ID" $1 >"$LOG" 2>&1 &
+    APP_PID=$!
+    alive=0
+    for _ in 1 2 3 4 5 6; do
+        sleep 5
+        if kill -0 "$APP_PID" 2>/dev/null; then
+            alive=1
+            break
+        fi
+    done
+}
+launch_app ""
+
+# Chromium cannot build its nested sandbox where unprivileged user namespaces
+# are restricted (e.g. Ubuntu 24.04 AppArmor policy on CI runners); the
+# Flatpak sandbox still applies, so retry once without the internal sandbox.
+if [ "$alive" -ne 1 ] && grep -q 'No usable sandbox' "$LOG"; then
+    echo "smoke: NOTE: restricted user namespaces; retrying with --no-sandbox"
+    launch_app "--no-sandbox"
+fi
 
 if [ "$alive" -ne 1 ]; then
     cat "$LOG" >&2
