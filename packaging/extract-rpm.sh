@@ -18,7 +18,7 @@ fi
 
 SRC=$1
 DEST=$2
-SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 # Locate the Electron app directory: first candidate that contains resources/.
 # Note: flatpak-builder's RPM unpacking strips the leading /usr, so upstream

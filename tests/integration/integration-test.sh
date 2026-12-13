@@ -24,8 +24,11 @@ echo "integration: network access inside the sandbox"
 run_in 'getent hosts github.com >/dev/null' || fail "no DNS/network inside sandbox"
 
 echo "integration: config directory is writable and persists"
+# Single quotes are intentional: $HOME must expand inside the sandbox, not here.
+# shellcheck disable=SC2016
 run_in 'mkdir -p "$HOME/.config/kilo-flatpak-probe" && echo ok > "$HOME/.config/kilo-flatpak-probe/marker"' \
     || fail "config dir not writable"
+# shellcheck disable=SC2016
 if run_in 'test -f "$HOME/.config/kilo-flatpak-probe/marker"'; then
     :
 elif [ -f "$HOME/.var/app/$APP_ID/.config/kilo-flatpak-probe/marker" ]; then

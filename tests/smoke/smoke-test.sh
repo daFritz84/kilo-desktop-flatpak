@@ -6,7 +6,7 @@ set -eu
 
 APP_ID=${1:?usage: smoke-test.sh <app-id> <version>}
 VERSION=${2:?}
-REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+REPO_ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 
 fail() {
     echo "smoke: FAIL: $*" >&2
@@ -27,8 +27,13 @@ INSTALLED_DIR="$HOME/.local/share/flatpak/app/$APP_ID/x86_64/$VERSION/active"
 [ -x "$INSTALLED_DIR/files/bin/kilo-desktop" ] || fail "launcher missing or not executable"
 [ -f "$INSTALLED_DIR/files/share/applications/${APP_ID}.desktop" ] || fail "desktop entry not installed"
 [ -f "$INSTALLED_DIR/files/share/metainfo/${APP_ID}.metainfo.xml" ] || fail "metainfo not installed"
-ls "$INSTALLED_DIR/files/share/icons/hicolor/512x512/apps/" | grep -q . \
-    || fail "no icon installed"
+icon_found=0
+for _icon in "$INSTALLED_DIR/files/share/icons/hicolor/512x512/apps/"*; do
+    if [ -e "$_icon" ]; then
+        icon_found=1
+    fi
+done
+[ "$icon_found" -eq 1 ] || fail "no icon installed"
 
 echo "smoke: launching under xvfb"
 LOG=$(mktemp)
