@@ -1,0 +1,25 @@
+# Pinned upstream artifacts for the Kilo Desktop Flatpak.
+#
+# This file is the single source of truth for what gets packaged. It is only
+# changed by maintainer-reviewed pull requests opened by
+# .github/workflows/check-upstream.yml (scripts/update-upstream.py).
+# The manifest packaging/io.github.dafritz84.kilo-desktop.yml duplicates the
+# values flatpak-builder needs; scripts/update-upstream.py keeps both in sync
+# and CI verifies consistency.
+upstream:
+  repo: Kilo-Org/kilo-desktop
+  version: "1.0.2"
+  release_tag: v1.0.2
+artifacts:
+  x86_64:
+    file: kilo-desktop-1.0.2-1.x86_64.rpm
+    url: https://github.com/Kilo-Org/kilo-desktop/releases/download/v1.0.2/kilo-desktop-1.0.2-1.x86_64.rpm
+    size: 365164697
+    sha256: 9fc469c870b6e5c708db0fb609da5fbf394f4c03868b7add09d1c5b4e0e1582a
+# Tools bundled inside the sandbox. Pinned by tag + commit (git sources carry
+# no checksum; the commit pins the exact tree).
+bundled:
+  git:
+    version: "2.56.1"
+    tag: v2.56.1
+    commit: 03b41523c576f26ad34085378717a0c1b287470f

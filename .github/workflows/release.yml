@@ -1,0 +1,58 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*+pkg*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Verify tag matches pinned sources
+        run: |
+          python3 - <<'EOF'
+          import os, re, sys
+          tag = os.environ["GITHUB_REF_NAME"]          # v<upstream>+pkg<N>
+          m = re.match(r"^v(.+)\+pkg\d+$", tag)
+          if not m:
+              sys.exit(f"tag {tag} does not match v<upstream>+pkg<N>")
+          src = open("packaging/sources.yml").read()
+          ver = re.search(r'^  version: "([^"]+)"$', src, re.M).group(1)
+          if m.group(1) != ver:
+              sys.exit(f"tag upstream version {m.group(1)} != sources.yml {ver}")
+          print(f"tag/sources consistent: {ver}")
+          EOF
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder desktop-file-validate xvfb libxml2-utils
+      - name: Build Flatpak
+        run: scripts/build.sh
+      - name: Run test suite
+        run: scripts/test.sh all
+      - name: Verify exported bundle version
+        run: |
+          VERSION=$(sed -n 's/^  version: "\([0-9][0-9.]*\)"$/\1/p' packaging/sources.yml | head -n 1)
+          flatpak --user remote-add --if-not-exists release-check "$PWD/repo"
+          flatpak --user install -y release-check "io.github.dafritz84.kilo-desktop//$VERSION"
+          flatpak --user info "io.github.dafritz84.kilo-desktop//$VERSION" >/dev/null
+          flatpak --user uninstall -y "io.github.dafritz84.kilo-desktop//$VERSION"
+      - name: Generate SHA256SUMS
+        run: |
+          cd dist
+          sha256sum *.flatpak > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/*.flatpak dist/SHA256SUMS \
+            --title "Kilo Desktop ${{ github.ref_name }}" \
+            --notes "Unofficial Flatpak of Kilo Desktop. Upstream release artifacts are fetched from Kilo-Org/kilo-desktop releases and pinned by SHA-256 (see packaging/sources.yml). Not affiliated with the Kilo project."

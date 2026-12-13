@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.dafritz84.kilo-desktop</id>
+  <name>Kilo Desktop (unofficial)</name>
+  <summary>Unofficial Flatpak packaging of Kilo Desktop</summary>
+  <metadata_license>MIT</metadata_license>
+  <project_license>NOASSERTION</project_license>
+  <description>
+    <p>
+      This is an unofficial Flatpak repackaging of Kilo Desktop, an AI coding
+      application. The application binary is fetched from the official Kilo
+      Desktop GitHub Releases at build time and is not distributed by this
+      project. Kilo Desktop is not affiliated with or endorsed by this
+      packaging project.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.dafritz84.kilo-desktop.desktop</launchable>
+  <provides>
+    <binary>kilo-desktop</binary>
+  </provides>
+  <categories>
+    <category>Development</category>
+  </categories>
+</component>

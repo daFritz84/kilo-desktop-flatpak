@@ -1,0 +1,32 @@
+#!/bin/sh
+# Integration tests runnable in CI (no real desktop session required).
+# Desktop-only behaviors (portal file chooser, integrated terminal, Wayland
+# specifics, host execution UX) are covered by the manual checklist in
+# docs/development.md.
+# Usage: integration-test.sh <app-id> <version>
+set -eu
+
+APP_ID=${1:?usage: integration-test.sh <app-id> <version>}
+
+fail() {
+    echo "integration: FAIL: $*" >&2
+    exit 1
+}
+
+run_in() {
+    flatpak run --command=sh "$APP_ID" -c "$1"
+}
+
+echo "integration: bundled git works inside the sandbox"
+run_in 'git --version' | grep -q 'git version' || fail "bundled git not functional"
+
+echo "integration: network access inside the sandbox"
+run_in 'getent hosts github.com >/dev/null' || fail "no DNS/network inside sandbox"
+
+echo "integration: config directory is writable and persists"
+run_in 'mkdir -p "$HOME/.config/kilo-flatpak-probe" && echo ok > "$HOME/.config/kilo-flatpak-probe/marker"' \
+    || fail "config dir not writable"
+run_in 'test -f "$HOME/.config/kilo-flatpak-probe/marker"' \
+    || fail "config did not persist across runs"
+
+echo "integration: PASS"

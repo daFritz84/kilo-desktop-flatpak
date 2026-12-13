@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Kilo Desktop (unofficial)
+GenericName=AI Coding Agent
+Comment=Unofficial Flatpak packaging of Kilo Desktop
+Exec=kilo-desktop %U
+Icon=io.github.dafritz84.kilo-desktop
+Terminal=false
+Categories=Development;IDE;TextEditor;
+Keywords=kilo;ai;coding;agent;
