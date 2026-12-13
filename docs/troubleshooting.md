@@ -1,0 +1,78 @@
+# Troubleshooting
+
+## Diagnosing sandbox problems
+
+Always reproduce with verbose logging first:
+
+```sh
+flatpak run --verbose io.github.dafritz84.kilo-desktop
+```
+
+For portal/GPU issues, check the session bus and portal service:
+
+```sh
+busctl --user list | grep -i portal
+journalctl --user -u xdg-desktop-portal -b --no-pager | tail -50
+```
+
+## App does not start / crashes immediately
+
+- **Chromium sandbox errors** (`No usable sandbox!`, setuid helper failures):
+  the nested user namespace is unavailable. Check
+  `sysctl kernel.unprivileged_userns_clone` (should be 1 on Fedora Atomic
+  family). Do **not** add `--no-sandbox` without following the evidence
+  policy in docs/sandbox.md.
+- **GPU/rendering glitches**: try `flatpak run --disable-version-check`? No —
+  first try forcing software rendering by unsetting the GL extension:
+  `flatpak run --env=__EGL_VENDOR_LIBRARY_FILENAMES= io.github.dafritz84.kilo-desktop`
+  or check `glxinfo`/`vulkaninfo` on the host.
+- **Blank window on Wayland**: verify `ELECTRON_OZONE_PLATFORM_HINT` handling;
+  the wrapper sets `auto`. Try `ELECTRON_OZONE_PLATFORM_HINT=x11` to confirm
+  the X11 path works.
+
+## "Permission denied" opening project folders
+
+Project access goes through the xdg-desktop-portal file chooser. If the
+chooser never appears, `xdg-desktop-portal` (and `xdg-desktop-portal-kde` on
+Plasma) is missing or crashed — install/restart it. Files opened via the
+chooser are granted for the session only; reopening the folder after a
+restart re-prompts.
+
+## Terminal / host commands not working
+
+Host execution requires the `--talk=name=org.freedesktop.Flatpak` permission
+(baked in by default). If you built a custom variant without it, or the app
+reports it cannot spawn host processes, verify:
+
+```sh
+flatpak info --show-permissions io.github.dafritz84.kilo-desktop
+flatpak run io.github.dafritz84.kilo-desktop --command=sh -c 'flatpak-spawn --host echo ok'
+```
+
+If `flatpak-spawn --host echo ok` fails from a plain shell too, the problem
+is the host Flatpak installation, not this package.
+
+## Local inference servers unreachable
+
+`--share=network` is granted, so localhost and LAN services should work. If a
+service binds only to `127.0.0.1` on the host and the app cannot reach it,
+check for host firewalls (`firewall-cmd --list-all`) blocking the sandbox's
+network path; Fedora zones often need nothing extra for loopback.
+
+## Build failures
+
+- **Checksum mismatch**: the pinned artifact changed upstream. Do not update
+  the pin by hand from the API alone — follow the update-PR process in
+  docs/architecture.md.
+- **`extract-rpm: FATAL: could not locate the Electron app directory`**:
+  upstream changed the RPM layout. Inspect the dump printed by the build,
+  extend the probe list in `packaging/extract-rpm.sh`, and note the change in
+  the next update PR.
+- **git build fails after a version bump**: Git >= 3.0 requires Rust; see
+  docs/architecture.md "Bundled git".
+
+## Reporting issues upstream
+
+Packaging bugs: this repository. Kilo Desktop application bugs:
+https://github.com/Kilo-Org/kilo-desktop/issues (this project is unofficial
+and cannot fix application behavior).

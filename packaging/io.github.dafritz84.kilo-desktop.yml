@@ -1,0 +1,65 @@
+id: io.github.dafritz84.kilo-desktop
+# The flatpak-builder manifest schema has no version key; the branch is the
+# only version carrier. Kept in sync with packaging/sources.yml upstream.version.
+default-branch: "1.0.2"
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: kilo-desktop
+
+finish-args:
+  # Wayland first, X11 fallback for legacy apps and portals.
+  - --socket=wayland
+  - --socket=fallback-x11
+  # Hardware acceleration (GPU extension is pulled automatically).
+  - --device=dri
+  # Model APIs: cloud providers and localhost/intranet inference servers.
+  - --share=network
+  # Host command execution (flatpak-spawn --host). DELIBERATE: Kilo is a
+  # coding agent and must run commands in the user's dev environment.
+  # See docs/sandbox.md for the security tradeoff.
+  - --talk=name=org.freedesktop.Flatpak
+
+modules:
+  # Bundled git so in-sandbox Git operations work without host access.
+  # Built with Makefile NO_* flags (git has no --without-perl configure
+  # option). NO_RUST keeps the build cargo-free (Sdk 24.08 has no Rust);
+  # valid because the pinned version is < 3.0 where Rust is still optional.
+  - name: git
+    buildsystem: simple
+    build-commands:
+      - make -j"$(nproc)" prefix=/app NO_GETTEXT=YesPlease NO_PERL=YesPlease NO_TCLTK=YesPlease NO_RUST=YesPlease NO_EXPAT=YesPlease
+      - make install prefix=/app NO_GETTEXT=YesPlease NO_PERL=YesPlease NO_TCLTK=YesPlease NO_RUST=YesPlease NO_EXPAT=YesPlease INSTALL_STRIP=-s
+    cleanup:
+      - /include
+      - /lib/*.a
+      - /lib/pkgconfig
+      - /lib/cmake
+      - /share/man
+      - /share/doc
+      - /share/gtk-doc
+      - /share/locale
+    sources:
+      - type: git
+        url: https://github.com/git/git.git
+        tag: v2.56.1
+        commit: 03b41523c576f26ad34085378717a0c1b287470f
+
+  # Repackage the pinned upstream RPM. The RPM URL source carries the pinned
+  # sha256 (the manifest schema makes sha256 mandatory for URL sources, so a
+  # mismatch aborts the build). extract-rpm.sh discovers the app layout and
+  # fails loudly if it drifts.
+  - name: kilo-desktop
+    buildsystem: simple
+    build-commands:
+      - sh ./extract-rpm.sh kilo-desktop.rpm .
+    post-install:
+      - install -Dm644 metadata/io.github.dafritz84.kilo-desktop.desktop /app/share/applications/io.github.dafritz84.kilo-desktop.desktop
+      - install -Dm644 metadata/io.github.dafritz84.kilo-desktop.metainfo.xml /app/share/metainfo/io.github.dafritz84.kilo-desktop.metainfo.xml
+    sources:
+      - type: file
+        url: https://github.com/Kilo-Org/kilo-desktop/releases/download/v1.0.2/kilo-desktop-1.0.2-1.x86_64.rpm
+        sha256: 9fc469c870b6e5c708db0fb609da5fbf394f4c03868b7add09d1c5b4e0e1582a
+        dest-filename: kilo-desktop.rpm
+      - type: dir
+        path: .

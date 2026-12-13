@@ -1,0 +1,8 @@
+build/
+repo/
+dist/
+.cache/
+*.rpm
+*.flatpak
+__pycache__/
+*.pyc

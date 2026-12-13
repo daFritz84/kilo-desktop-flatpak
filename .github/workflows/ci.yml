@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install lint tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y yamllint shellcheck python3 libxml2-utils
+      - name: YAML lint
+        run: |
+          yamllint -d '{extends: relaxed, rules: {line-length: {max: 240}}}' \
+            packaging .github scripts tests
+      - name: Shellcheck
+        run: |
+          shellcheck scripts/*.sh packaging/extract-rpm.sh packaging/wrappers/kilo-desktop.sh \
+            tests/smoke/*.sh tests/integration/*.sh
+      - name: Python compile
+        run: python3 -m py_compile scripts/update-upstream.py
+      - name: Pin consistency (sources.yml vs manifest)
+        run: |
+          python3 - <<'EOF'
+          import re, sys
+          src = open("packaging/sources.yml").read()
+          man = open("packaging/io.github.dafritz84.kilo-desktop.yml").read()
+          sha = re.search(r"^    sha256: ([0-9a-f]{64})$", src, re.M).group(1)
+          ver = re.search(r'^  version: "([^"]+)"$', src, re.M).group(1)
+          msha = re.search(r"^        sha256: ([0-9a-f]{64})$", man, re.M).group(1)
+          mver = re.search(r'^default-branch: "([^"]+)"$', man, re.M).group(1)
+          if sha != msha or ver != mver:
+              sys.exit(f"pin mismatch: sources.yml {ver}/{sha[:12]} vs manifest {mver}/{msha[:12]}")
+          print(f"pin consistency OK: {ver} {sha}")
+          EOF
+
+  build:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder desktop-file-validate xvfb libxml2-utils
+      - name: Build Flatpak and export bundle
+        run: scripts/build.sh
+      - name: Smoke tests
+        run: scripts/test.sh smoke
+      - name: Upload bundle
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: flatpak-bundle
+          path: dist/*.flatpak
+      - name: Upload ostree repo (for integration job)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: flatpak-repo
+          path: repo
+
+  integration:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak
+      - name: Download ostree repo
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: flatpak-repo
+          path: repo
+      - name: Install app
+        run: |
+          flatpak remote-add --if-not-exists kilo-ci "$PWD/repo"
+          flatpak --user install -y kilo-ci io.github.dafritz84.kilo-desktop
+      - name: Integration tests
+        run: tests/integration/integration-test.sh io.github.dafritz84.kilo-desktop

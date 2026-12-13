@@ -1,0 +1,60 @@
+#!/bin/sh
+# Smoke tests: installability, metadata validity, launch and clean exit.
+# Usage: smoke-test.sh <app-id> <version>
+# Assumes the app is already installed (scripts/test.sh does that).
+set -eu
+
+APP_ID=${1:?usage: smoke-test.sh <app-id> <version>}
+VERSION=${2:?}
+REPO_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+
+fail() {
+    echo "smoke: FAIL: $*" >&2
+    exit 1
+}
+
+echo "smoke: validating desktop entry"
+desktop-file-validate "$REPO_ROOT/packaging/metadata/${APP_ID}.desktop" \
+    || fail "desktop-file-validate rejected the desktop entry"
+
+echo "smoke: validating appstream metadata"
+xmllint --noout "$REPO_ROOT/packaging/metadata/${APP_ID}.metainfo.xml" \
+    || fail "metainfo XML is not well-formed"
+
+echo "smoke: checking installed files"
+INSTALLED_DIR="$HOME/.local/share/flatpak/app/$APP_ID/$VERSION/x86_64"
+[ -d "$INSTALLED_DIR" ] || fail "app not found under $INSTALLED_DIR"
+[ -x "$INSTALLED_DIR/files/bin/kilo-desktop" ] || fail "launcher missing or not executable"
+[ -f "$INSTALLED_DIR/files/share/applications/${APP_ID}.desktop" ] || fail "desktop entry not installed"
+[ -f "$INSTALLED_DIR/files/share/metainfo/${APP_ID}.metainfo.xml" ] || fail "metainfo not installed"
+ls "$INSTALLED_DIR/files/share/icons/hicolor/512x512/apps/" | grep -q . \
+    || fail "no icon installed"
+
+echo "smoke: launching under xvfb"
+LOG=$(mktemp)
+xvfb-run -a flatpak run --verbose "$APP_ID" >"$LOG" 2>&1 &
+APP_PID=$!
+
+alive=0
+for _ in 1 2 3 4 5 6; do
+    sleep 5
+    if kill -0 "$APP_PID" 2>/dev/null; then
+        alive=1
+        break
+    fi
+done
+
+if [ "$alive" -ne 1 ]; then
+    cat "$LOG" >&2
+    fail "application did not stay alive for 5s"
+fi
+
+echo "smoke: sending SIGTERM"
+kill -TERM "$APP_PID" 2>/dev/null || true
+wait "$APP_PID" 2>/dev/null || true
+
+if grep -Ei 'fatal|Segmentation fault|Cannot open shared' "$LOG"; then
+    fail "fatal errors in log"
+fi
+
+echo "smoke: PASS"
