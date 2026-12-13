@@ -90,7 +90,7 @@ jobs:
           path: repo
       - name: Install app
         run: |
-          flatpak remote-add --if-not-exists kilo-ci "$PWD/repo"
+          flatpak remote-add --if-not-exists --no-gpg-verify kilo-ci "$PWD/repo"
           flatpak --user install -y kilo-ci io.github.dafritz84.kilo-desktop
       - name: Integration tests
         run: tests/integration/integration-test.sh io.github.dafritz84.kilo-desktop
