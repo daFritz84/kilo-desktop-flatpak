@@ -3,9 +3,9 @@
 #
 # Usage: extract-rpm.sh <src-root> <dest-dir>
 #
-# The manifest unpacks the pinned RPM natively (flatpak-builder
-# archive-type: rpm), so <src-root> is the build dir already containing the
-# RPM payload (opt/..., usr/...). Upstream paths are not guaranteed stable
+# The manifest unpacks the pinned RPM with bsdtar, so <src-root> is the
+# build dir already containing the RPM payload (usr/..., opt/...). Upstream
+# paths are not guaranteed stable
 # across releases: this script probes known electron-builder layouts and
 # fails loudly (with a directory dump) if none match, so layout drift is
 # caught at build time instead of producing a broken app.
@@ -21,8 +21,8 @@ DEST=$2
 SCRIPT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 
 # Locate the Electron app directory: first candidate that contains resources/.
-# Note: flatpak-builder's RPM unpacking strips the leading /usr, so upstream
-# /usr/lib/kilo-desktop appears here as lib/kilo-desktop.
+# bsdtar keeps the /usr prefix, but probe both stripped and full layouts so
+# the script also works with other unpackers.
 APP_DIR=
 for cand in "$SRC/lib/kilo-desktop" "$SRC/usr/lib/kilo-desktop" "$SRC/opt/Kilo" "$SRC/opt/kilo-desktop" "$SRC/lib/Kilo" "$SRC/opt/kilo" "$SRC/share/kilo-desktop" "$SRC/usr/share/kilo-desktop"; do
     if [ -d "$cand" ] && [ -d "$cand/resources" ]; then
