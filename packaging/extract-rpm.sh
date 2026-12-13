@@ -78,6 +78,12 @@ fi
 mkdir -p "$DEST/kilo" "$DEST/bin" "$DEST/share/icons/hicolor/512x512/apps"
 cp -a "$APP_DIR/." "$DEST/kilo/"
 
+# Electron's SUID sandbox helper can never be root:4755 inside a Flatpak
+# (user install, nosuid mounts), and Chromium aborts when it is present but
+# misconfigured. Flatpak's own bubblewrap sandbox provides the isolation, so
+# drop the helper; Electron then runs without its internal SUID sandbox.
+rm -f "$DEST/kilo/chrome-sandbox"
+
 # Generate the launcher from the template, substituting the discovered path.
 sed "s|__KILO_EXEC__|$DEST/kilo/$(basename "$EXE")|" \
     "$SCRIPT_DIR/wrappers/kilo-desktop.sh" > "$DEST/bin/kilo-desktop"
