@@ -44,9 +44,12 @@ jobs:
           flatpak --user remote-add --if-not-exists --no-gpg-verify release-check "$PWD/repo"
           flatpak --user install -y release-check "io.github.dafritz84.kilo-desktop//$VERSION"
           flatpak --user info "io.github.dafritz84.kilo-desktop//$VERSION" >/dev/null
-          # No cleanup uninstall: the runner is ephemeral, and flatpak 1.16.x
-          # uninstall of this app fails with ENOTEMPTY (under investigation);
-          # install + info above are the actual verification.
+          # Uninstall must succeed as well. A checkout left over in .removed/
+          # by an interrupted run makes flatpak's rename fail with ENOTEMPTY,
+          # so purge our app's stale entries first.
+          rm -rf "$HOME/.local/share/flatpak/.removed/io.github.dafritz84.kilo-desktop-"*
+          flatpak --user uninstall -y "io.github.dafritz84.kilo-desktop//$VERSION"
+          flatpak --user remote-delete release-check
       - name: Generate SHA256SUMS
         run: |
           cd dist

@@ -40,8 +40,10 @@ LOG=$(mktemp)
 alive=0
 APP_PID=
 launch_app() {
+    # setsid puts the whole tree (xvfb-run, flatpak, bwrap, Chromium children)
+    # in its own process group so it can be signalled as a unit below.
     # shellcheck disable=SC2086
-    xvfb-run -a flatpak run --verbose "$APP_ID" $1 >"$LOG" 2>&1 &
+    setsid xvfb-run -a flatpak run --verbose "$APP_ID" $1 >"$LOG" 2>&1 &
     APP_PID=$!
     alive=0
     for _ in 1 2 3 4 5 6; do
@@ -68,8 +70,17 @@ if [ "$alive" -ne 1 ]; then
 fi
 
 echo "smoke: sending SIGTERM"
-kill -TERM "$APP_PID" 2>/dev/null || true
+# Signal the whole process group: xvfb-run does not forward SIGTERM to the
+# app, and Chromium children that survive keep bind mounts on the checkout.
+# A checkout still mounted when it is moved to .removed/ cannot be fully
+# deleted, and the leftover makes the next uninstall fail with ENOTEMPTY.
+kill -TERM -"$APP_PID" 2>/dev/null || true
 wait "$APP_PID" 2>/dev/null || true
+if pgrep -g "$APP_PID" >/dev/null 2>&1; then
+    echo "smoke: processes still alive after SIGTERM; sending SIGKILL"
+    kill -KILL -"$APP_PID" 2>/dev/null || true
+    sleep 2
+fi
 
 # Case-sensitive: Chromium's ERROR-level lines (e.g. "kFatalFailure: WebGL2
 # blocklisted" on headless GPUs) are benign; only real fatal markers matter.
