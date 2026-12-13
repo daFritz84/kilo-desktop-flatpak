@@ -45,21 +45,48 @@ modules:
         tag: v2.56.1
         commit: 03b41523c576f26ad34085378717a0c1b287470f
 
-  # Repackage the pinned upstream RPM. flatpak-builder unpacks the RPM
-  # natively (archive-type: rpm) and enforces the pinned sha256 (the manifest
-  # schema makes sha256 mandatory for URL sources), so no rpm2cpio is needed
-  # inside the build sandbox. extract-rpm.sh then discovers the app layout
-  # and fails loudly if it drifts.
+  # Repackage the pinned upstream RPM. The RPM is fetched as a plain file and
+  # unpacked with bsdtar (libarchive, present in the SDK) for determinism;
+  # the sha256 pin is enforced by flatpak-builder either way. extract-rpm.sh
+  # discovers the app layout and fails loudly if it drifts.
+  #
+  # IMPORTANT: flatpak-builder's post-process stage rewrites every executable
+  # ELF in place (strip, then eu-strip debug extraction). That corrupts the
+  # .bun payload embedded in the bun-standalone Kilo CLI: the binary then
+  # reports the bare bun version and the server exits 1. is_elf_file() in
+  # builder-utils.c skips files whose name ends in ".zip" and non-regular
+  # files, so the CLI is staged as bin/kilo.zip (left untouched) and the
+  # expected bin/kilo path is a symlink to it.
   - name: kilo-desktop
     buildsystem: simple
     build-commands:
+      - bsdtar -xf kilo-desktop-1.0.2-1.x86_64.rpm
       - sh ./extract-rpm.sh . /app
+      - |
+        set -e
+        BIN=/app/kilo/resources/kilo/linux-x64-baseline/bin/kilo
+        STAGED=/app/kilo/resources/kilo/linux-x64-baseline/staged.json
+        WANT=$(sed -n 's/.*"version": "\([^"]*\)".*/\1/p' "$STAGED")
+        GOT=$("$BIN" --version)
+        if [ "$GOT" != "$WANT" ]; then
+            echo "FATAL: staged CLI version $GOT != $WANT; RPM extraction corrupted" >&2
+            exit 1
+        fi
+        mv "$BIN" "$BIN.zip"
+        ln -s kilo.zip "$BIN"
+        if [ ! -x "$BIN.zip" ]; then
+            echo "FATAL: staged CLI not executable after rename" >&2
+            exit 1
+        fi
+        if [ "$("$BIN" --version)" != "$WANT" ]; then
+            echo "FATAL: staged CLI broken after rename" >&2
+            exit 1
+        fi
     post-install:
       - install -Dm644 metadata/io.github.dafritz84.kilo-desktop.desktop /app/share/applications/io.github.dafritz84.kilo-desktop.desktop
       - install -Dm644 metadata/io.github.dafritz84.kilo-desktop.metainfo.xml /app/share/metainfo/io.github.dafritz84.kilo-desktop.metainfo.xml
     sources:
-      - type: archive
-        archive-type: rpm
+      - type: file
         url: https://github.com/Kilo-Org/kilo-desktop/releases/download/v1.0.2/kilo-desktop-1.0.2-1.x86_64.rpm
         sha256: 9fc469c870b6e5c708db0fb609da5fbf394f4c03868b7add09d1c5b4e0e1582a
       - type: dir
