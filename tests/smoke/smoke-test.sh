@@ -71,7 +71,9 @@ echo "smoke: sending SIGTERM"
 kill -TERM "$APP_PID" 2>/dev/null || true
 wait "$APP_PID" 2>/dev/null || true
 
-if grep -Ei 'fatal|Segmentation fault|Cannot open shared' "$LOG"; then
+# Case-sensitive: Chromium's ERROR-level lines (e.g. "kFatalFailure: WebGL2
+# blocklisted" on headless GPUs) are benign; only real fatal markers matter.
+if grep -E 'FATAL:|Segmentation fault|Cannot open shared' "$LOG"; then
     fail "fatal errors in log"
 fi
 
