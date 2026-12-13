@@ -69,6 +69,26 @@ if [ "$alive" -ne 1 ]; then
     fail "application did not stay alive for 5s"
 fi
 
+# The bundled Kilo server must reach "Ready" (it logs the line once the CLI
+# server is listening and healthy). A corrupted CLI binary fails here instead
+# of shipping a broken app.
+echo "smoke: waiting for Kilo server readiness"
+ready=0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    if grep -q 'Ready at' "$LOG"; then
+        ready=1
+        break
+    fi
+    if grep -q 'exited before becoming ready' "$LOG"; then
+        break
+    fi
+    sleep 5
+done
+if [ "$ready" -ne 1 ]; then
+    cat "$LOG" >&2
+    fail "Kilo server never became ready"
+fi
+
 echo "smoke: sending SIGTERM"
 # Signal the whole process group: xvfb-run does not forward SIGTERM to the
 # app, and Chromium children that survive keep bind mounts on the checkout.
