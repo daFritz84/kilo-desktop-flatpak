@@ -8,7 +8,7 @@
 | `--socket=fallback-x11` | X11 fallback for legacy tooling and some portals. |
 | `--device=dri` | GPU access for hardware acceleration (Electron/Chromium rendering). |
 | `--share=network` | Model APIs: cloud providers, localhost inference servers (Ollama, LM Studio, vLLM), LAN servers. |
-| `--talk=name=org.freedesktop.Flatpak` | Enables `flatpak-spawn --host` for host command execution. **See below.** |
+| `--talk-name=org.freedesktop.Flatpak` | Enables `flatpak-spawn --host` for host command execution. **See below.** |
 
 Not granted: `--filesystem=host`, `--filesystem=home`, `--device=all`,
 session-bus talk beyond Flatpak, `--socket=session-bus`.
@@ -33,7 +33,7 @@ environment — including inside distrobox/toolbx containers, which live on the
 host. Inside the Flatpak sandbox there is no toolchain, no user PATH, and no
 access to host containers.
 
-Therefore this package grants `--talk=name=org.freedesktop.Flatpak` by
+Therefore this package grants `--talk-name=org.freedesktop.Flatpak` by
 default, which permits the app to invoke `flatpak-spawn --host` and run
 arbitrary commands as the user on the host.
 

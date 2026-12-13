@@ -20,7 +20,8 @@ flatpak-builder build "$MANIFEST" \
     --install-deps-from=flathub \
     --force-clean \
     --repo=repo \
-    --user
+    --user \
+    --disable-rofiles-fuse
 
 flatpak build-bundle repo "dist/kilo-desktop-${VERSION}-x86_64.flatpak" \
     "$APP_ID" "$VERSION"

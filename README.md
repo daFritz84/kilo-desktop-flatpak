@@ -40,7 +40,7 @@ Application data persists under `~/.var/app/io.github.dafritz84.kilo-desktop/`.
 
 Kilo is a coding agent: to be useful it must run development commands in your
 real development environment. This package therefore grants
-`--talk=name=org.freedesktop.Flatpak`, which lets the app use
+`--talk-name=org.freedesktop.Flatpak`, which lets the app use
 `flatpak-spawn --host` to execute commands on the host **by default**. This is
 a deliberate tradeoff, not a sandbox bug: anything the app runs as you can do
 as you on the host. `flatpak override` can only add permissions, not remove
