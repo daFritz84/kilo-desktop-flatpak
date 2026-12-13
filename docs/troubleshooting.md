@@ -40,7 +40,7 @@ restart re-prompts.
 
 ## Terminal / host commands not working
 
-Host execution requires the `--talk=name=org.freedesktop.Flatpak` permission
+Host execution requires the `--talk-name=org.freedesktop.Flatpak` permission
 (baked in by default). If you built a custom variant without it, or the app
 reports it cannot spawn host processes, verify:
 

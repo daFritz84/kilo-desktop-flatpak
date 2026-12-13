@@ -1,45 +1,37 @@
 #!/bin/sh
-# Extract the Kilo Desktop RPM into the Flatpak /app layout.
+# Lay out the Kilo Desktop Flatpak /app tree from an extracted RPM.
 #
-# Usage: extract-rpm.sh <rpm-file> <dest-dir>
+# Usage: extract-rpm.sh <src-root> <dest-dir>
 #
-# The upstream RPM is electron-builder output; its internal paths are not
-# guaranteed stable across releases. This script probes known layouts and
+# The manifest unpacks the pinned RPM natively (flatpak-builder
+# archive-type: rpm), so <src-root> is the build dir already containing the
+# RPM payload (opt/..., usr/...). Upstream paths are not guaranteed stable
+# across releases: this script probes known electron-builder layouts and
 # fails loudly (with a directory dump) if none match, so layout drift is
 # caught at build time instead of producing a broken app.
 set -eu
 
 if [ "$#" -ne 2 ]; then
-    echo "usage: $0 <rpm-file> <dest-dir>" >&2
+    echo "usage: $0 <src-root> <dest-dir>" >&2
     exit 2
 fi
 
-RPM=$1
+SRC=$1
 DEST=$2
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 
-for tool in rpm2cpio cpio; do
-    command -v "$tool" >/dev/null 2>&1 || {
-        echo "extract-rpm: required tool not found: $tool" >&2
-        exit 1
-    }
-done
-
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-
-rpm2cpio "$RPM" | (cd "$WORK" && cpio -idqm --quiet)
-
 # Locate the Electron app directory: first candidate that contains resources/.
+# Note: flatpak-builder's RPM unpacking strips the leading /usr, so upstream
+# /usr/lib/kilo-desktop appears here as lib/kilo-desktop.
 APP_DIR=
-for cand in opt/Kilo opt/kilo-desktop usr/lib/kilo-desktop usr/share/kilo-desktop; do
-    if [ -d "$WORK/$cand" ] && [ -d "$WORK/$cand/resources" ]; then
-        APP_DIR=$WORK/$cand
+for cand in "$SRC/lib/kilo-desktop" "$SRC/usr/lib/kilo-desktop" "$SRC/opt/Kilo" "$SRC/opt/kilo-desktop" "$SRC/lib/Kilo" "$SRC/opt/kilo" "$SRC/share/kilo-desktop" "$SRC/usr/share/kilo-desktop"; do
+    if [ -d "$cand" ] && [ -d "$cand/resources" ]; then
+        APP_DIR=$cand
         break
     fi
 done
 if [ -z "$APP_DIR" ]; then
-    for d in "$WORK"/opt/* "$WORK"/usr/lib/* "$WORK"/usr/share/*; do
+    for d in "$SRC"/lib/* "$SRC"/opt/* "$SRC"/usr/lib/* "$SRC"/usr/share/* "$SRC"/share/*; do
         if [ -d "$d/resources" ]; then
             APP_DIR=$d
             break
@@ -49,18 +41,34 @@ fi
 if [ -z "$APP_DIR" ]; then
     echo "extract-rpm: FATAL: could not locate the Electron app directory (no directory containing resources/ found)." >&2
     echo "extract-rpm: extracted top-level tree follows:" >&2
-    find "$WORK" -maxdepth 3 -type d | sort >&2
+    find "$SRC" -maxdepth 3 -type d | sort >&2
     exit 1
 fi
 
-# Locate the Electron executable: an ELF file at the app dir root.
+# Locate the Electron executable. Prefer the name from the upstream desktop
+# file's Exec= line; fall back to the largest ELF at the app dir root
+# (excluding known helper binaries such as chrome_crashpad_handler).
 EXE=
-for f in "$APP_DIR"/*; do
-    if [ -f "$f" ] && [ -x "$f" ] && file "$f" 2>/dev/null | grep -q 'ELF'; then
-        EXE=$f
-        break
-    fi
-done
+DESKTOP=$(find "$SRC/share/applications" "$SRC/usr/share/applications" -name '*.desktop' 2>/dev/null | head -n 1 || true)
+if [ -n "$DESKTOP" ]; then
+    EXEC_LINE=$(sed -n 's/^Exec=//p' "$DESKTOP" | head -n 1)
+    EXEC_NAME=$(basename "${EXEC_LINE%% *}")
+    case "$EXEC_NAME" in
+        "" | *[!A-Za-z0-9._-]*) EXEC_NAME= ;;
+    esac
+fi
+if [ -n "$EXEC_NAME" ] && [ -x "$APP_DIR/$EXEC_NAME" ] && file "$APP_DIR/$EXEC_NAME" 2>/dev/null | grep -q 'ELF'; then
+    EXE=$APP_DIR/$EXEC_NAME
+fi
+if [ -z "$EXE" ]; then
+    EXE=$(find "$APP_DIR" -maxdepth 1 -type f -executable 2>/dev/null | while read -r f; do
+        file "$f" 2>/dev/null | grep -q 'ELF' || continue
+        case "$(basename "$f")" in
+            chrome_crashpad_handler | chrome-sandbox) continue ;;
+        esac
+        echo "$(stat -c %s "$f") $f"
+    done | sort -rn | head -n 1 | cut -d ' ' -f 2-)
+fi
 if [ -z "$EXE" ]; then
     echo "extract-rpm: FATAL: no ELF executable found in $APP_DIR" >&2
     ls -la "$APP_DIR" >&2
@@ -76,11 +84,33 @@ sed "s|__KILO_EXEC__|$DEST/kilo/$(basename "$EXE")|" \
 chmod +x "$DEST/bin/kilo-desktop"
 
 # Install the upstream icon under our app ID (icon content is redistributed
-# with the app at build time, never stored in this repository).
-ICON=$(find "$WORK/usr/share/icons" -type f \( -name '*.png' -o -name '*.svg' \) 2>/dev/null | head -n 1 || true)
+# with the app at build time, never stored in this repository). electron-builder
+# RPMs keep icons in share/icons/hicolor and/or share/pixmaps.
+ICON=$(find "$SRC/share/icons" "$SRC/usr/share/icons" "$SRC/share/pixmaps" "$SRC/usr/share/pixmaps" -type f \( -name '*.png' -o -name '*.svg' \) 2>/dev/null | head -n 1 || true)
 if [ -n "$ICON" ]; then
     ext=".${ICON##*.}"
-    install -m644 "$ICON" "$DEST/share/icons/hicolor/512x512/apps/io.github.dafritz84.kilo-desktop${ext}"
+    maxdim=0
+    case "$ICON" in
+        *.svg) size_dir=scalable ;;
+        *)
+            dims=$(file "$ICON" | sed -n 's/.*[Ii]mage data, \([0-9]\+\) x \([0-9]\+\).*/\1x\2/p')
+            size_dir=${dims:-512x512}
+            maxdim=${dims%%x*}
+            ;;
+    esac
+    # Flatpak export rejects icons larger than 512x512; downscale oversized
+    # bitmaps instead of installing them.
+    if [ "$maxdim" -gt 512 ] && [ -f "$SCRIPT_DIR/png-downscale.py" ]; then
+        if python3 "$SCRIPT_DIR/png-downscale.py" "$ICON" "$DEST.tmp-icon-512.png" 512; then
+            install -Dm644 "$DEST.tmp-icon-512.png" "$DEST/share/icons/hicolor/512x512/apps/io.github.dafritz84.kilo-desktop.png"
+            rm -f "$DEST.tmp-icon-512.png"
+        else
+            echo "extract-rpm: WARNING: icon downscale failed; installing original (export may reject it)" >&2
+            install -Dm644 "$ICON" "$DEST/share/icons/hicolor/$size_dir/apps/io.github.dafritz84.kilo-desktop${ext}"
+        fi
+    else
+        install -Dm644 "$ICON" "$DEST/share/icons/hicolor/$size_dir/apps/io.github.dafritz84.kilo-desktop${ext}"
+    fi
 else
     echo "extract-rpm: WARNING: no icon found in RPM; desktop entry will use a fallback icon" >&2
 fi

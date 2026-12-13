@@ -62,11 +62,11 @@ Build notes (verified against git's Makefile):
 - git has no `--without-perl`-style configure flags; features are disabled
   with `NO_*` make variables: `NO_GETTEXT`, `NO_PERL`, `NO_TCLTK`,
   `NO_EXPAT`.
-- `NO_RUST=YesPlease` keeps the build cargo-free (Sdk 24.08 has no Rust
+- `NO_RUST=YesPlease` keeps the build cargo-free (Sdk has no Rust
   toolchain). This is only valid because the pinned version is < 3.0; Git 3.0
   makes Rust mandatory, so bumping past 2.x requires a Rust-enabled build
   (add a cargo module or prebuilt static git).
-- curl support is kept (https transports); Sdk 24.08 provides libcurl.
+- curl support is kept (https transports); the Sdk provides libcurl.
 
 ## Checksum / provenance model
 
