@@ -39,7 +39,7 @@ jobs:
       - name: Verify exported bundle version
         run: |
           VERSION=$(sed -n 's/^  version: "\([0-9][0-9.]*\)"$/\1/p' packaging/sources.yml | head -n 1)
-          flatpak --user remote-add --if-not-exists release-check "$PWD/repo"
+          flatpak --user remote-add --if-not-exists --no-gpg-verify release-check "$PWD/repo"
           flatpak --user install -y release-check "io.github.dafritz84.kilo-desktop//$VERSION"
           flatpak --user info "io.github.dafritz84.kilo-desktop//$VERSION" >/dev/null
           flatpak --user uninstall -y "io.github.dafritz84.kilo-desktop//$VERSION"

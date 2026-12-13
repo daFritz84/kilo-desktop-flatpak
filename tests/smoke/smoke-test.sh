@@ -22,7 +22,7 @@ xmllint --noout "$REPO_ROOT/packaging/metadata/${APP_ID}.metainfo.xml" \
     || fail "metainfo XML is not well-formed"
 
 echo "smoke: checking installed files"
-INSTALLED_DIR="$HOME/.local/share/flatpak/app/$APP_ID/$VERSION/x86_64"
+INSTALLED_DIR="$HOME/.local/share/flatpak/app/$APP_ID/x86_64/$VERSION/active"
 [ -d "$INSTALLED_DIR" ] || fail "app not found under $INSTALLED_DIR"
 [ -x "$INSTALLED_DIR/files/bin/kilo-desktop" ] || fail "launcher missing or not executable"
 [ -f "$INSTALLED_DIR/files/share/applications/${APP_ID}.desktop" ] || fail "desktop entry not installed"

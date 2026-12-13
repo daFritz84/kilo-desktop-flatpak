@@ -17,13 +17,15 @@ fi
 
 # Install the bundle into an isolated per-run user remote.
 REMOTE="kilo-test-$$"
-flatpak --user remote-add --if-not-exists "$REMOTE" "$PWD/repo"
+flatpak --user remote-add --if-not-exists --no-gpg-verify "$REMOTE" "$PWD/repo"
 cleanup() {
     flatpak --user uninstall -y "$APP_ID" >/dev/null 2>&1 || true
     flatpak --user remote-delete "$REMOTE" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
+# Start from a clean slate (CI and repeated local runs).
+flatpak --user uninstall -y "$APP_ID" >/dev/null 2>&1 || true
 flatpak --user install -y "$REMOTE" "$APP_ID"
 
 case "$SUITE" in
