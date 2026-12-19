@@ -8,14 +8,14 @@
 # and CI verifies consistency.
 upstream:
   repo: Kilo-Org/kilo-desktop
-  version: "1.0.2"
-  release_tag: v1.0.2
+  version: "1.0.3"
+  release_tag: v1.0.3
 artifacts:
   x86_64:
-    file: kilo-desktop-1.0.2-1.x86_64.rpm
-    url: https://github.com/Kilo-Org/kilo-desktop/releases/download/v1.0.2/kilo-desktop-1.0.2-1.x86_64.rpm
-    size: 365164697
-    sha256: 9fc469c870b6e5c708db0fb609da5fbf394f4c03868b7add09d1c5b4e0e1582a
+    file: kilo-desktop-1.0.3-1.x86_64.rpm
+    url: https://github.com/Kilo-Org/kilo-desktop/releases/download/v1.0.3/kilo-desktop-1.0.3-1.x86_64.rpm
+    size: 366717677
+    sha256: 2929eb84ec36d6c17b486a74bbeaf77d616a80caa96068110d8f12601c108691
 # Tools bundled inside the sandbox. Pinned by tag + commit (git sources carry
 # no checksum; the commit pins the exact tree).
 bundled:
