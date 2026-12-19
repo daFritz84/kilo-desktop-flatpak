@@ -15,6 +15,11 @@
     </p>
   </description>
   <releases>
+    <release version="1.0.3" date="2026-12-18">
+      <description>
+        <p>Packaged upstream release 1.0.3.</p>
+      </description>
+    </release>
     <release version="1.0.2" date="2026-12-11">
       <description>
         <p>Packaged upstream release 1.0.2.</p>

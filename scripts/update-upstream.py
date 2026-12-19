@@ -112,6 +112,13 @@ def rewrite_manifest(version: str, asset: dict) -> None:
         flags=re.M,
     )
     text = re.sub(
+        r"^      - bsdtar -xf kilo-desktop-.*\.rpm$",
+        f"      - bsdtar -xf {asset['name']}",
+        text,
+        count=1,
+        flags=re.M,
+    )
+    text = re.sub(
         r"^        sha256: [0-9a-f]{64}$",
         f"        sha256: {sha}",
         text,
