@@ -90,6 +90,10 @@ sed "s|__KILO_EXEC__|$DEST/kilo/$(basename "$EXE")|" \
 chmod +x "$DEST/bin/kilo-desktop"
 
 install -m755 "$SCRIPT_DIR/wrappers/kilo-host-shell.sh" "$DEST/bin/kilo-host-shell"
+# Host-git proxy (see wrappers/kilo-host-git.sh): /app/bin/git shadows both
+# the bundled git (moved to /app/libexec/git by the git module) and any
+# runtime git, routing git operations to the host's git.
+install -m755 "$SCRIPT_DIR/wrappers/kilo-host-git.sh" "$DEST/bin/git"
 
 # Install the upstream icon under our app ID (icon content is redistributed
 # with the app at build time, never stored in this repository). electron-builder

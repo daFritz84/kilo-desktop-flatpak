@@ -36,6 +36,10 @@ flatpak uninstall --user io.github.dafritz84.kilo-desktop # uninstall
 
 Application data persists under `~/.var/app/io.github.dafritz84.kilo-desktop/`.
 
+The in-app updater only links to upstream `.deb`/`.rpm` downloads; ignore it.
+Updates for this package come from `flatpak update` and new bundles in this
+repository's releases.
+
 ## Security note: host command execution
 
 Kilo is a coding agent: to be useful it must run development commands in your
@@ -47,6 +51,12 @@ as you on the host. `flatpak override` can only add permissions, not remove
 baked-in ones, so users who do not want host execution must build a variant
 manifest without that line (see [docs/sandbox.md](docs/sandbox.md) and
 [docs/development.md](docs/development.md)).
+
+The app also sees your whole home directory (`--filesystem=home`) so
+workspaces keep their real host paths, and git operations are routed to your
+**host** git (hooks, credential helpers, SSH agent, GPG signing) via the
+`/app/bin/git` proxy. Both follow from the same tradeoff: the app acts as you
+on the host.
 
 The integrated terminal and the agent shell default to your **host** shell via
 the `/app/bin/kilo-host-shell` proxy (a `flatpak-spawn --host` wrapper that
@@ -85,8 +95,11 @@ maintainer-reviewed pull requests opened by the upstream-check workflow.
 - CI smoke tests cannot cover a real desktop session; portal file chooser,
   integrated terminal, and Wayland-specific behavior are covered by the manual
   checklist in docs/development.md.
-- Upstream license is "Other"; review `LICENSE.md` upstream before redistributing
-  binaries (see docs/architecture.md).
+- Upstream license is OCVSAL 1.0 (source-available): production use requires a
+  commercial agreement from the copyright holder, and redistribution of the
+  binary is not clearly granted. This bundle embeds the upstream RPM; resolve
+  that question (see docs/architecture.md "License") before publishing
+  releases.
 
 ## Documentation
 

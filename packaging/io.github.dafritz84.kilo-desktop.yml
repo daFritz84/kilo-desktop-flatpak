@@ -19,17 +19,28 @@ finish-args:
   # coding agent and must run commands in the user's dev environment.
   # See docs/sandbox.md for the security tradeoff.
   - --talk-name=org.freedesktop.Flatpak
+  # Workspaces keep their real host paths (host shell/git see the same
+  # absolute paths as outside the sandbox). The portal file chooser still
+  # works for one-off grants. See docs/sandbox.md.
+  - --filesystem=home
+  # Keyring: credentials survive restarts.
+  - --talk-name=org.freedesktop.secrets
 
 modules:
-  # Bundled git so in-sandbox Git operations work without host access.
-  # Built with Makefile NO_* flags (git has no --without-perl configure
-  # option). NO_RUST keeps the build cargo-free (Sdk 24.08 has no Rust);
+  # Bundled git: fallback for the /app/bin/git host-git proxy when host
+  # execution is unavailable (variant manifests without the Flatpak talk
+  # name, or an unreachable host bus). Installed as /app/libexec/git so it
+  # does not shadow the proxy; git-core helpers already live in
+  # /app/libexec/git-core, which the binary finds via its compiled-in
+  # exec-path. Built with Makefile NO_* flags (git has no --without-perl
+  # configure option). NO_RUST keeps the build cargo-free (Sdk has no Rust);
   # valid because the pinned version is < 3.0 where Rust is still optional.
   - name: git
     buildsystem: simple
     build-commands:
       - make -j"$(nproc)" prefix=/app NO_GETTEXT=YesPlease NO_PERL=YesPlease NO_TCLTK=YesPlease NO_RUST=YesPlease NO_EXPAT=YesPlease
       - make install prefix=/app NO_GETTEXT=YesPlease NO_PERL=YesPlease NO_TCLTK=YesPlease NO_RUST=YesPlease NO_EXPAT=YesPlease INSTALL_STRIP=-s
+      - mkdir -p /app/libexec && mv /app/bin/git /app/libexec/git
     cleanup:
       - /include
       - /lib/*.a

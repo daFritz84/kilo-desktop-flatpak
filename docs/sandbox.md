@@ -9,21 +9,30 @@
 | `--device=dri` | GPU access for hardware acceleration (Electron/Chromium rendering). |
 | `--share=network` | Model APIs: cloud providers, localhost inference servers (Ollama, LM Studio, vLLM), LAN servers. |
 | `--talk-name=org.freedesktop.Flatpak` | Enables `flatpak-spawn --host` for host command execution. **See below.** |
+| `--filesystem=home` | Workspaces keep their real host paths, so host shell/git and the app see identical absolute paths. **See below.** |
+| `--talk-name=org.freedesktop.secrets` | Keyring access so credentials survive restarts. |
 
-Not granted: `--filesystem=host`, `--filesystem=home`, `--device=all`,
+Not granted: `--filesystem=host` (whole filesystem), `--device=all`,
 session-bus talk beyond Flatpak, `--socket=session-bus`.
 
 ## Filesystem
 
-Project directories are opened through the xdg-desktop-portal file chooser
-(`org.freedesktop.portal.OpenURI`/`OpenFolder`), which grants per-directory
-access for the session. Application configuration persists automatically under
-`~/.var/app/io.github.dafritz84.kilo-desktop/`. No blanket filesystem access
-is granted.
+`--filesystem=home` grants the user's whole home directory at its real path.
+This is deliberate: host-executed shell and git commands run on the host, and
+they can only open files under paths that exist there. Portal-granted
+directories (`/run/user/<uid>/doc/<id>`) exist only inside the sandbox, so
+with portal-only access the host shell silently falls back to the sandbox
+shell for those windows and host-side git cannot see the workspace at all.
 
-Consequence: files Kilo edits must be reachable — either via the portal
-chooser or via host-executed commands (below). This is the intended model for
-a coding agent.
+The xdg-desktop-portal file chooser still works and remains available for
+granting access outside `$HOME`; with `--filesystem=home` it is no longer
+required for the common case. Application configuration persists under
+`~/.var/app/io.github.dafritz84.kilo-desktop/`.
+
+**Narrowing:** `flatpak override` can only *add* permissions, so a baked-in
+grant cannot be removed per-install. Users who want less than `$HOME` must
+build a variant manifest with a narrower `--filesystem=` line (e.g. explicit
+`~/src`, `~/work` entries) — copy the manifest, edit that line, build.
 
 ## Host command execution — the deliberate tradeoff
 
@@ -85,10 +94,29 @@ installed next to the launcher that resolves the host user's login shell via
   `profile.d` MOTD and image checks) may print cosmetic errors. Commands still
   run on the host normally. Use the opt-out below if you need a fully
   interactive shell.
+- **Cancellation:** both proxies pass `--watch-bus`, so host children are
+  killed when the app exits (plan smoke test: quit during a long command and
+  the host process must be gone).
 - **Opt-out:** `flatpak override --user --env=KILO_HOST_SHELL=0
   io.github.dafritz84.kilo-desktop` makes the proxy (and hence terminal and
   agent) use the sandbox shell. Removing the override restores host shell
-  defaults.
+  defaults. The opt-out is about interactive shells only; git routing is
+  independent (below).
+
+### Host git proxy (`/app/bin/git`)
+
+Git operations are routed to the **host's** git through
+`flatpak-spawn --host`, so hooks, credential helpers, the SSH agent, GPG
+signing and worktrees behave exactly as on the host. Like the shell proxy it
+preflights with `flatpak-spawn --host true` and falls back to the bundled git
+(`/app/libexec/git`, built from a pinned tag+commit) when host execution is
+unavailable or the working directory does not exist on the host (portal doc
+dirs), so sandbox-only git keeps working. The bundled git also keeps working
+for variant manifests built without the Flatpak talk name.
+
+Tradeoff: with host git, in-sandbox credentials are irrelevant — git uses the
+host's `~/.gitconfig`, `~/.ssh` and credential helpers. That is the point
+(G4), but it means sandbox and host git state are no longer independent.
 
 Agent propagation of `SHELL` is best-effort: the Kilo CLI may set its own
 `SHELL` before spawning. If agent commands still run in the sandbox, set
@@ -97,13 +125,17 @@ docs/troubleshooting.md).
 
 ## Electron / Chromium sandbox
 
-Electron's Chromium sandbox is left **enabled** (no `--no-sandbox`). Inside
-Flatpak, Chromium falls back to its user-namespace sandbox; Flatpak's
-bubblewrap allows nested user namespaces on Fedora Atomic/Aurora/Bluefin
-(unprivileged userns is enabled there). If a smoke test ever proves the
-Chromium sandbox cannot start on a target distro, the fallback would be
-`--no-sandbox` in the wrapper — which must be justified here with evidence
-before being added. It is not added today.
+The launcher passes `--no-sandbox` (this is what Electron Flatpaks
+conventionally do). Chromium's internal sandbox cannot start inside a
+Flatpak: Flatpak's default seccomp policy blocks `unshare`/`clone` with
+`CLONE_NEWUSER` ("Don't allow subnamespace setups"), so the zygote dies with
+`FATAL: No usable sandbox!` (a SIGTRAP core dump). The setuid
+`chrome-sandbox` helper is not an option in a user installation (nosuid
+mounts), and Chromium aborts when the helper is present but misconfigured, so
+`packaging/extract-rpm.sh` removes it from the extracted tree. Isolation is
+still provided by the Flatpak bubblewrap sandbox; `--no-sandbox` only disables
+Chromium's *nested* sandbox. CI smoke tests additionally retry once without
+`--no-sandbox` when the runner restricts unprivileged user namespaces.
 
 GPU: `--device=dri` plus the runtime's GL extension; Electron uses
 `ELECTRON_OZONE_PLATFORM_HINT=auto` (set by the wrapper) for Wayland-native
@@ -121,3 +153,6 @@ namespace; LAN services work normally. No port forwarding is needed.
 - Notifications use the portal; no extra permission needed.
 - Host exec inside distrobox/toolbx containers depends on the host having
   those containers configured; the sandbox neither provides nor blocks them.
+- The agent's *command tool* shell is not verifiable from public source (the
+  bundled `kilo` CLI is closed); see docs/architecture.md "Agent server / CLI"
+  for the audit and the `kilo.jsonc` workaround if it ever misbehaves.
