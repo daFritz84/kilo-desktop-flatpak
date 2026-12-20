@@ -77,6 +77,14 @@ installed next to the launcher that resolves the host user's login shell via
   environment (PATH `/app/bin:/usr/bin`, `KILO_*` vars) to the host shell.
   Host shells therefore see a non-host PATH unless they reset it. This is a
   documented tradeoff: host exec is already an intentional capability.
+- **No controlling terminal:** `flatpak-spawn --host` cannot give the host
+  process a controlling terminal — the sandbox PTY's `/dev/pts` entries do not
+  exist in the host namespace. Interactive host shells therefore run without
+  job control (Ctrl-Z/fg/bg), and programs that open `/dev/tty` (sudo password
+  prompts, rpm-ostree progress) fail; host login scripts (e.g. Bazzite's
+  `profile.d` MOTD and image checks) may print cosmetic errors. Commands still
+  run on the host normally. Use the opt-out below if you need a fully
+  interactive shell.
 - **Opt-out:** `flatpak override --user --env=KILO_HOST_SHELL=0
   io.github.dafritz84.kilo-desktop` makes the proxy (and hence terminal and
   agent) use the sandbox shell. Removing the override restores host shell

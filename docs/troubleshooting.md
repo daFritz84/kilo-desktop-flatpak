@@ -73,6 +73,32 @@ flatpak run --command=sh io.github.dafritz84.kilo-desktop \
   "/app/bin/kilo-host-shell"` in `kilo.jsonc` (the app config) to route agent
   commands through the proxy explicitly.
 
+### Expected terminal noise: no controlling terminal
+
+Opening the terminal may print errors such as:
+
+```
+bash: cannot set terminal process group (-1): Inappropriate ioctl for device
+bash: no job control in this shell
+tty: no such device or address
+Error: invalid argument "-" for "-w, --width" flag: ...
+rpm-ostree: Failed to open /dev/tty: ...
+```
+
+These are expected and cosmetic. `flatpak-spawn --host` cannot provide a host
+side controlling terminal (the sandbox PTY is not in the host's `/dev/pts`
+namespace), so the host shell runs without job control. Consequences:
+
+- Ctrl-Z / `fg` / `bg` do not work in the terminal.
+- Programs that open `/dev/tty` fail — notably **sudo cannot prompt for its
+  password** inside the terminal. Run sudo from a normal terminal, or use the
+  `KILO_HOST_SHELL=0` opt-out above.
+- Host login scripts (e.g. Bazzite's MOTD via `glow` and the image check via
+  `rpm-ostree`) print errors for the same reason; they are harmless.
+
+Commands themselves run on the host normally. If you need a fully interactive
+shell, set the `KILO_HOST_SHELL=0` override (sandbox shell; no host tooling).
+
 ## Local inference servers unreachable
 
 `--share=network` is granted, so localhost and LAN services should work. If a
