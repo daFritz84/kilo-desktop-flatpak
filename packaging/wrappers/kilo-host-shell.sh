@@ -20,4 +20,6 @@ case "$HOST_SHELL" in
     *) HOST_SHELL=/bin/sh ;;
 esac
 
-SHELL="$HOST_SHELL" exec flatpak-spawn --host "$HOST_SHELL" "$@"
+# --watch-bus kills the host shell (and anything it leaves running) when the
+# app exits, mirroring the cancellation contract in the plan's smoke tests.
+SHELL="$HOST_SHELL" exec flatpak-spawn --host --watch-bus "$HOST_SHELL" "$@"

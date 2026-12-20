@@ -17,8 +17,11 @@ run_in() {
     flatpak run --command=sh "$APP_ID" -c "$1"
 }
 
-echo "integration: bundled git works inside the sandbox"
-run_in 'git --version' | grep -q 'git version' || fail "bundled git not functional"
+echo "integration: git proxy works (host git, or bundled fallback when the host bus is unreachable)"
+run_in 'git --version' | grep -q 'git version' || fail "git proxy not functional"
+
+echo "integration: bundled fallback git is intact at /app/libexec/git"
+run_in '/app/libexec/git --version' | grep -q 'git version' || fail "bundled fallback git not functional"
 
 echo "integration: network access inside the sandbox"
 run_in 'getent hosts github.com >/dev/null' || fail "no DNS/network inside sandbox"

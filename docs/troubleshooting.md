@@ -18,10 +18,10 @@ journalctl --user -u xdg-desktop-portal -b --no-pager | tail -50
 ## App does not start / crashes immediately
 
 - **Chromium sandbox errors** (`No usable sandbox!`, setuid helper failures):
-  the nested user namespace is unavailable. Check
-  `sysctl kernel.unprivileged_userns_clone` (should be 1 on Fedora Atomic
-  family). Do **not** add `--no-sandbox` without following the evidence
-  policy in docs/sandbox.md.
+  the shipped launcher always passes `--no-sandbox` (Chromium's nested
+  sandbox cannot start inside a Flatpak; rationale in docs/sandbox.md) and
+  `extract-rpm.sh` removes the `chrome-sandbox` helper, so these errors
+  indicate a custom build or a stale bundle.
 - **GPU/rendering glitches**: try `flatpak run --disable-version-check`? No —
   first try forcing software rendering by unsetting the GL extension:
   `flatpak run --env=__EGL_VENDOR_LIBRARY_FILENAMES= io.github.dafritz84.kilo-desktop`
@@ -32,11 +32,31 @@ journalctl --user -u xdg-desktop-portal -b --no-pager | tail -50
 
 ## "Permission denied" opening project folders
 
-Project access goes through the xdg-desktop-portal file chooser. If the
-chooser never appears, `xdg-desktop-portal` (and `xdg-desktop-portal-kde` on
-Plasma) is missing or crashed — install/restart it. Files opened via the
-chooser are granted for the session only; reopening the folder after a
-restart re-prompts.
+The app is granted `--filesystem=home`, so anything under your home
+directory opens directly by path. The xdg-desktop-portal file chooser is
+only needed for locations outside `$HOME`; if it never appears,
+`xdg-desktop-portal` (and `xdg-desktop-portal-kde` on Plasma) is missing or
+crashed — install/restart it. Files opened via the chooser are granted for
+the session only; reopening the folder after a restart re-prompts. Note
+that portal-granted dirs do not exist on the host, so the host shell/git
+proxies fall back to sandbox mode for them.
+
+## Git operations use the wrong git / credentials missing
+
+`/app/bin/git` is a proxy: the **host's** git when the host bus and the
+current directory are reachable on the host, otherwise the bundled git
+(`/app/libexec/git`). Hooks, credential helpers, the SSH agent and GPG
+signing come from the host when the proxy succeeds — that is the point.
+Diagnose with:
+
+```sh
+flatpak run --command=sh io.github.dafritz84.kilo-desktop \
+  -c 'git --version; /app/libexec/git --version'
+```
+
+Both must print a version. To tell which git served a command, compare
+`git --exec-path` against the host's `git --exec-path`. If the bundled git
+is missing, the build's git module was altered — see docs/architecture.md.
 
 ## Terminal / host commands not working
 

@@ -2,11 +2,12 @@
 
 ## Local build loop
 
-Requirements: `flatpak`, `flatpak-builder`, `rpm2cpio`, `cpio`, plus
-`desktop-file-validate`, `xmllint`, `shellcheck`, `yamllint`, `xvfb` for
-tests. On Fedora/Aurora: `sudo dnf install flatpak flatpak-builder rpm2cpio
-cpio desktop-file-validate libxml2 ShellCheck xvfb-run python3-pip` (skip
-what your distro packages elsewhere).
+Requirements: `flatpak`, `flatpak-builder`, plus `desktop-file-validate`,
+`xmllint`, `shellcheck`, `yamllint`, `xvfb` for tests. The RPM is unpacked
+inside the build sandbox with `bsdtar` from the SDK — no `rpm2cpio`/`cpio`
+needed on the host. On Fedora/Aurora: `sudo dnf install flatpak
+flatpak-builder desktop-file-validate libxml2 ShellCheck xvfb-run python3-pip`
+(skip what your distro packages elsewhere).
 
 ```sh
 scripts/build.sh        # -> build/, repo/, dist/kilo-desktop-<ver>-x86_64.flatpak
@@ -17,6 +18,11 @@ scripts/test.sh all     # smoke + CI-runnable integration tests
 The build downloads the pinned RPM (checksum-verified by flatpak-builder) and
 the git source tarball; first build is slow, subsequent builds reuse
 `~/.cache/flatpak`.
+
+CI lint coverage is yamllint, shellcheck, `desktop-file-validate`, `xmllint`
+and the sources.yml↔manifest pin-consistency check; the plan's
+`flatpak-builder-lint` step was dropped because the tool is no longer
+published (not on PyPI; upstream repo removed).
 
 Iterating on the manifest:
 
@@ -48,10 +54,19 @@ on Aurora/Silverblue + KDE Plasma (Wayland):
       `flatpak run` logs show no fatal errors.
 - [ ] X11 fallback: `flatpak run --socket=fallback-x11` style session or
       forced X11 still works.
-- [ ] Open a project folder via the file chooser (portal); files list, edit,
-      and save work.
-- [ ] Git operations inside Kilo (status/diff/commit) work using the bundled
-      git.
+- [ ] Open a project folder by real path (`--filesystem=home`); files list,
+      edit, and save work. Portal chooser still works for dirs outside `$HOME`.
+- [ ] Workspace paths are real host paths: `pwd` in the terminal matches the
+      host path, not `/run/user/*/doc/*`.
+- [ ] Git operations inside Kilo (status/diff/commit) work through the
+      host-git proxy; `git config user.email` inside the app matches the
+      host value.
+- [ ] Cancellation: start `sleep 600` (terminal or agent), cancel in the app;
+      `pgrep sleep` on the host shows nothing. Quitting the app mid-command
+      also kills the host child (`--watch-bus`).
+- [ ] Conda: create an environment and install a package (app-managed
+      conda runtime, inside the sandbox).
+- [ ] Notebooks: a notebook cell executes and returns output.
 - [ ] Terminal panel executes commands; with host exec enabled, commands run
       in the host environment (test with `echo $PATH`, `uname -a`).
 - [ ] Terminal panel opens the **host** shell by default: `echo $SHELL` shows
