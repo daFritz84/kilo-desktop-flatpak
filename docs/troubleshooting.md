@@ -52,6 +52,27 @@ flatpak run io.github.dafritz84.kilo-desktop --command=sh -c 'flatpak-spawn --ho
 If `flatpak-spawn --host echo ok` fails from a plain shell too, the problem
 is the host Flatpak installation, not this package.
 
+The terminal and agent shell default to the host via the
+`/app/bin/kilo-host-shell` proxy. Diagnose the proxy directly:
+
+```sh
+flatpak run --command=sh io.github.dafritz84.kilo-desktop \
+  -c '/app/bin/kilo-host-shell -c "echo ok"'
+```
+
+- This must print `ok`. Both the host path and the sandbox fallback print
+  `ok`; to tell them apart, run something host-specific, e.g.
+  `-c '/app/bin/kilo-host-shell -c "hostname"'` and compare with the host's
+  `hostname` (`ls /run/flatpak` exists only inside the sandbox).
+- If the proxy is missing or not executable, the command errors instead.
+- `KILO_HOST_SHELL=0` forces the sandbox shell (set via
+  `flatpak override --user --env=KILO_HOST_SHELL=0 ...`); unset the override
+  to get host shell defaults back.
+- If the **agent** still runs commands in the sandbox even though the terminal
+  works, the Kilo CLI is not honoring `SHELL`. Set `"shell":
+  "/app/bin/kilo-host-shell"` in `kilo.jsonc` (the app config) to route agent
+  commands through the proxy explicitly.
+
 ## Local inference servers unreachable
 
 `--share=network` is granted, so localhost and LAN services should work. If a

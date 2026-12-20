@@ -48,6 +48,15 @@ baked-in ones, so users who do not want host execution must build a variant
 manifest without that line (see [docs/sandbox.md](docs/sandbox.md) and
 [docs/development.md](docs/development.md)).
 
+The integrated terminal and the agent shell default to your **host** shell via
+the `/app/bin/kilo-host-shell` proxy (a `flatpak-spawn --host` wrapper that
+falls back to the sandbox shell when host execution is unavailable). To keep
+using the sandbox shell, opt out with:
+
+```sh
+flatpak override --user --env=KILO_HOST_SHELL=0 io.github.dafritz84.kilo-desktop
+```
+
 ## Building from source
 
 Requirements: Fedora/RHEL-like host with `flatpak`, `flatpak-builder`, and the

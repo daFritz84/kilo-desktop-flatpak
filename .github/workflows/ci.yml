@@ -30,7 +30,7 @@ jobs:
       - name: Shellcheck
         run: |
           shellcheck scripts/*.sh packaging/extract-rpm.sh packaging/wrappers/kilo-desktop.sh \
-            tests/smoke/*.sh tests/integration/*.sh
+            packaging/wrappers/kilo-host-shell.sh tests/smoke/*.sh tests/integration/*.sh
       - name: Python compile
         run: python3 -m py_compile scripts/update-upstream.py
       - name: Pin consistency (sources.yml vs manifest)

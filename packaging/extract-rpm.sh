@@ -89,6 +89,8 @@ sed "s|__KILO_EXEC__|$DEST/kilo/$(basename "$EXE")|" \
     "$SCRIPT_DIR/wrappers/kilo-desktop.sh" > "$DEST/bin/kilo-desktop"
 chmod +x "$DEST/bin/kilo-desktop"
 
+install -m755 "$SCRIPT_DIR/wrappers/kilo-host-shell.sh" "$DEST/bin/kilo-host-shell"
+
 # Install the upstream icon under our app ID (icon content is redistributed
 # with the app at build time, never stored in this repository). electron-builder
 # RPMs keep icons in share/icons/hicolor and/or share/pixmaps.
