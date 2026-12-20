@@ -54,6 +54,14 @@ on Aurora/Silverblue + KDE Plasma (Wayland):
       git.
 - [ ] Terminal panel executes commands; with host exec enabled, commands run
       in the host environment (test with `echo $PATH`, `uname -a`).
+- [ ] Terminal panel opens the **host** shell by default: `echo $SHELL` shows
+      `/app/bin/kilo-host-shell` and `ps -p $$` resolves to the host shell.
+- [ ] Agent runs host commands (discriminator: `ls /run/flatpak` — the path
+      exists only in the sandbox; if the agent sees it, it is still sandboxed.
+      If so, set `"shell": "/app/bin/kilo-host-shell"` in `kilo.jsonc`).
+- [ ] Opt-out restores the sandbox shell:
+      `flatpak override --user --env=KILO_HOST_SHELL=0 io.github.dafritz84.kilo-desktop`,
+      relaunch, terminal uses the sandbox shell; remove the override to undo.
 - [ ] Distrobox/toolbx: commands intended for a container reach it.
 - [ ] Agent server: start a session, run a tool call, shut down; no orphan
       processes after exit (`flatpak ps`).

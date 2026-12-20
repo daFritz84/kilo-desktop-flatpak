@@ -37,4 +37,16 @@ else
     echo "integration: SKIP: sandbox home is not backed by the persist dir in this environment"
 fi
 
+echo "integration: host-shell proxy falls back to sandbox shell when opted out"
+run_in 'KILO_HOST_SHELL=0 /app/bin/kilo-host-shell -c "echo sandbox-fallback-ok"' \
+    | grep -q sandbox-fallback-ok || fail "KILO_HOST_SHELL=0 fallback broken"
+
+# Soft probe: only meaningful where a host bus is reachable; never fails CI.
+echo "integration: host-shell proxy host probe (warn-only)"
+if run_in '/app/bin/kilo-host-shell -c "echo host-ok"' | grep -q host-ok; then
+    echo "integration: host shell reachable via proxy"
+else
+    echo "integration: WARNING: host-shell probe did not echo host-ok (no host bus?)"
+fi
+
 echo "integration: PASS"

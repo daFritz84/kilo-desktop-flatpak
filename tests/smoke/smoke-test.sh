@@ -25,6 +25,7 @@ echo "smoke: checking installed files"
 INSTALLED_DIR="$HOME/.local/share/flatpak/app/$APP_ID/x86_64/$VERSION/active"
 [ -d "$INSTALLED_DIR" ] || fail "app not found under $INSTALLED_DIR"
 [ -x "$INSTALLED_DIR/files/bin/kilo-desktop" ] || fail "launcher missing or not executable"
+[ -x "$INSTALLED_DIR/files/bin/kilo-host-shell" ] || fail "host-shell proxy missing or not executable"
 [ -f "$INSTALLED_DIR/files/share/applications/${APP_ID}.desktop" ] || fail "desktop entry not installed"
 [ -f "$INSTALLED_DIR/files/share/metainfo/${APP_ID}.metainfo.xml" ] || fail "metainfo not installed"
 icon_found=0

@@ -59,6 +59,34 @@ arbitrary commands as the user on the host.
 This was an explicit product decision (enabled by default), documented here
 per the project requirements.
 
+### Host shell proxy (`/app/bin/kilo-host-shell`)
+
+The integrated terminal and the agent shell default to the user's **host**
+shell. The launcher exports `SHELL=/app/bin/kilo-host-shell`, a small proxy
+installed next to the launcher that resolves the host user's login shell via
+`flatpak-spawn --host getent passwd` and execs it through
+`flatpak-spawn --host`.
+
+- **Graceful degradation:** the proxy preflights with `flatpak-spawn --host
+  true`, which fails both when the host bus is unreachable and when the
+  sandbox cwd does not exist on the host (e.g. the portal doc dir). On any
+  failure it execs the sandbox shell (`$KILO_SANDBOX_SHELL`, set by the
+  launcher from the pre-export `$SHELL`, default `/bin/sh`), so the terminal
+  keeps working.
+- **Env forwarding caveat:** `flatpak-spawn --host` forwards the sandbox
+  environment (PATH `/app/bin:/usr/bin`, `KILO_*` vars) to the host shell.
+  Host shells therefore see a non-host PATH unless they reset it. This is a
+  documented tradeoff: host exec is already an intentional capability.
+- **Opt-out:** `flatpak override --user --env=KILO_HOST_SHELL=0
+  io.github.dafritz84.kilo-desktop` makes the proxy (and hence terminal and
+  agent) use the sandbox shell. Removing the override restores host shell
+  defaults.
+
+Agent propagation of `SHELL` is best-effort: the Kilo CLI may set its own
+`SHELL` before spawning. If agent commands still run in the sandbox, set
+`"shell": "/app/bin/kilo-host-shell"` in `kilo.jsonc` (see
+docs/troubleshooting.md).
+
 ## Electron / Chromium sandbox
 
 Electron's Chromium sandbox is left **enabled** (no `--no-sandbox`). Inside

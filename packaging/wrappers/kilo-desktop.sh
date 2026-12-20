@@ -4,6 +4,11 @@
 # time with the discovered path of the upstream Electron executable.
 set -eu
 export ELECTRON_OZONE_PLATFORM_HINT="${ELECTRON_OZONE_PLATFORM_HINT:-auto}"
+# Route the integrated terminal and the agent to the user's real host shell via
+# /app/bin/kilo-host-shell (a flatpak-spawn --host proxy). KILO_SANDBOX_SHELL
+# carries the shell the proxy falls back to when host execution is unavailable.
+export KILO_SANDBOX_SHELL="${SHELL:-/bin/sh}"
+export SHELL=/app/bin/kilo-host-shell
 # Chromium's internal sandbox cannot start inside a Flatpak: flatpak's default
 # seccomp policy blocks unshare/clone(CLONE_NEWUSER) ("Don't allow
 # subnamespace setups"), so the zygote dies with FATAL "No usable sandbox!"
