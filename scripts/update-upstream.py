@@ -5,8 +5,9 @@ Idempotent: if a PR already exists for the proposed version, the branch is
 force-updated and the run exits 0 without creating a duplicate PR. Never
 releases anything; a human must review checksums and merge.
 
-Uses only the stdlib for API access and the `gh` CLI (authenticated via
-GH_TOKEN) for git/PR operations.
+Uses only the stdlib for API access (authenticated with GH_TOKEN when
+present) and the `gh` CLI (authenticated via GH_TOKEN) for git/PR
+operations.
 """
 
 import json
@@ -14,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -30,16 +32,29 @@ def fail(msg: str) -> None:
 
 
 def fetch_releases():
-    req = urllib.request.Request(API, headers={"Accept": "application/vnd.github+json"})
-    try:
-        with urllib.request.urlopen(req, timeout=60) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as exc:
-        if exc.code in (403, 429):
-            fail(f"GitHub API rate limit or forbidden ({exc.code}); not opening a PR")
-        fail(f"GitHub API error: {exc.code} {exc.reason}")
-    except urllib.error.URLError as exc:
-        fail(f"network error talking to GitHub API: {exc.reason}")
+    headers = {"Accept": "application/vnd.github+json"}
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(API, headers=headers)
+    last = "unknown error"
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.load(resp)
+            if not isinstance(data, list):
+                fail(f"unexpected API response: {data}")
+            return data
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 429, 500, 502, 503, 504):
+                last = f"GitHub API returned {exc.code}"
+            else:
+                fail(f"GitHub API error: {exc.code} {exc.reason}")
+        except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
+            last = f"network error talking to GitHub API: {exc}"
+        if attempt < 2:
+            time.sleep(5 * (attempt + 1))
+    fail(f"{last} after 3 attempts; not opening a PR")
 
 
 def pick_release(releases):
