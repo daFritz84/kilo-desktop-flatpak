@@ -10,6 +10,7 @@ present) and the `gh` CLI (authenticated via GH_TOKEN) for git/PR
 operations.
 """
 
+import datetime
 import json
 import os
 import re
@@ -23,6 +24,7 @@ REPO = "Kilo-Org/kilo-desktop"
 API = f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 SOURCES = "packaging/sources.yml"
 MANIFEST = "packaging/io.github.dafritz84.kilo-desktop.yml"
+METADATA = "packaging/metadata/io.github.dafritz84.kilo-desktop.metainfo.xml"
 STABLE_TAG = re.compile(r"^v\d+\.\d+\.\d+$")
 
 
@@ -144,6 +146,32 @@ def rewrite_manifest(version: str, asset: dict) -> None:
         fh.write(text)
 
 
+def update_metainfo(version: str) -> None:
+    with open(METADATA, encoding="utf-8") as fh:
+        text = fh.read()
+    if re.search(rf'<release version="{re.escape(version)}"', text):
+        return
+    date = datetime.date.today().isoformat()
+    entry = (
+        f'    <release version="{version}" date="{date}">\n'
+        f"      <description>\n"
+        f"        <p>Packaged upstream release {version}.</p>\n"
+        f"      </description>\n"
+        f"    </release>\n"
+    )
+    updated, count = re.subn(
+        r"^(  <releases>\n)",
+        lambda m: m.group(1) + entry,
+        text,
+        count=1,
+        flags=re.M,
+    )
+    if count != 1:
+        fail(f"could not find <releases> block in {METADATA}")
+    with open(METADATA, "w", encoding="utf-8") as fh:
+        fh.write(updated)
+
+
 def run(cmd: list[str]) -> str:
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -162,9 +190,10 @@ def main() -> None:
     branch = f"bot/upstream-v{new}"
     rewrite_sources(new, rel["tag_name"], asset)
     rewrite_manifest(new, asset)
+    update_metainfo(new)
 
     run(["git", "checkout", "-B", branch])
-    run(["git", "add", SOURCES, MANIFEST])
+    run(["git", "add", SOURCES, MANIFEST, METADATA])
     run(["git", "commit", "-m", f"chore: propose Kilo Desktop {new}"])
     run(["git", "push", "--force", "-u", "origin", branch])
 
@@ -194,6 +223,7 @@ def main() -> None:
             "",
             "- [ ] Independently verify the SHA-256 above against a fresh download",
             "- [ ] Confirm the RPM layout still matches packaging/extract-rpm.sh expectations",
+            "- [ ] Confirm the AppStream metainfo release entry lists the new version first",
             "- [ ] Review release notes for breaking changes",
             "",
             "_Do not merge without completing the checklist. GitHub API digests are not",
