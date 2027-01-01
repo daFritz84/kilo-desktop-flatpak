@@ -36,7 +36,9 @@ flatpak-builder build packaging/io.github.dafritz84.kilo-desktop.yml \
 1. Merge the upstream-bump PR (after independently verifying the SHA-256).
 2. Tag: `git tag v<upstream>+pkg<N> && git push origin v<upstream>+pkg<N>`
    (e.g. `v1.0.3+pkg.1`). The release workflow verifies tag == sources.yml,
-   builds, tests, and publishes the bundle + SHA256SUMS.
+   builds, tests, and publishes the bundle + SHA256SUMS. After a successful
+   release, the "Publish Flatpak repository" workflow publishes the signed
+   OSTree repository to GitHub Pages (branch `stable`).
 
 ## Updating the git bundle
 

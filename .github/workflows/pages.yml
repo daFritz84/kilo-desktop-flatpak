@@ -1,0 +1,101 @@
+name: Publish Flatpak repository
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  flatter:
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    container:
+      image: ghcr.io/andyholmes/flatter/freedesktop:25.08@sha256:0f96c1d2f761381306b833db3fffb220feb5427c4c9315987e19c3822f122472
+      options: --privileged
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - name: Verify container matches manifest runtime
+        run: |
+          expected=25.08
+          actual=$(sed -n 's/^runtime-version: "\(.*\)"$/\1/p' packaging/io.github.dafritz84.kilo-desktop.yml)
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::manifest runtime-version $actual does not match Flatter container $expected; update the pages.yml image tag and digest"
+            exit 1
+          fi
+      - name: Preflight tooling and signing configuration
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+        run: |
+          if [ -z "$GPG_PRIVATE_KEY" ]; then
+            echo "::error::GPG_PRIVATE_KEY secret is not configured; see README"
+            exit 1
+          fi
+          gpg --version
+          gpgconf --list-dirs
+          flatpak --version
+          flatpak-builder --version
+      - name: Import GPG key
+        id: gpg
+        uses: crazy-max/ghaction-import-gpg@a5df6135843fedd691afbe38f541d68ee155b7fb
+        with:
+          gpg_private_key: ${{ secrets.GPG_PRIVATE_KEY }}
+          passphrase: ${{ secrets.GPG_PASSPHRASE }}
+      - name: Preflight signing with imported key
+        run: |
+          fingerprint="${{ steps.gpg.outputs.fingerprint }}"
+          gpg --batch --list-secret-keys "$fingerprint"
+          printf 'flatter signing preflight\n' > /tmp/flatter-preflight
+          gpg --batch --yes --local-user "$fingerprint" --detach-sign /tmp/flatter-preflight
+          gpg --batch --verify /tmp/flatter-preflight.sig /tmp/flatter-preflight
+          rm -f /tmp/flatter-preflight /tmp/flatter-preflight.sig
+      - name: Build signed repository and Pages artifact
+        id: flatter
+        uses: andyholmes/flatter@7c249604246889e33190956936a512955dfce685 # andyholmes/flatter main
+        with:
+          files: packaging/io.github.dafritz84.kilo-desktop.yml
+          gpg-sign: ${{ steps.gpg.outputs.fingerprint }}
+          cache-key: flatter
+          flatpak-builder-args: --default-branch=stable
+          upload-pages-artifact: true
+      - name: Verify signed repository, stable branch, and descriptor
+        env:
+          FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+        run: |
+          repo="${{ steps.flatter.outputs.repository }}"
+          test -d "$repo"
+          test -s "$repo/index.flatpakrepo"
+          grep -Eq '^GPGKey=[A-Za-z0-9+/=]+' "$repo/index.flatpakrepo"
+          grep -Fiq '^Url=https://dafritz84.github.io/kilo-desktop-flatpak' "$repo/index.flatpakrepo"
+          test -s "$repo/summary"
+          test -s "$repo/summary.sig"
+          gpg --batch --verify "$repo/summary.sig" "$repo/summary"
+          gpg --batch --export "$FINGERPRINT" > /tmp/repo-key.asc
+          flatpak --user remote-add --if-not-exists --gpg-import=/tmp/repo-key.asc local-check "file://$repo"
+          flatpak --user remote-info local-check io.github.dafritz84.kilo-desktop//stable >/dev/null
+          flatpak --user remote-delete --force local-check || true
+          rm -f /tmp/repo-key.asc
+
+  deploy:
+    needs: flatter
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e

@@ -13,32 +13,90 @@ KDE Plasma on Wayland).
 
 ## Install
 
-Download the bundle for the latest release, then:
+### Signed repository (recommended)
+
+Add the Flathub remote (for the runtime dependency) and this repository's
+signed OSTree repository, then install the `stable` branch:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists kilo-unofficial https://dafritz84.github.io/kilo-desktop-flatpak/index.flatpakrepo
+flatpak install --user kilo-unofficial io.github.dafritz84.kilo-desktop//stable
+```
+
+The `--user` Flathub remote (or an existing system-installed
+`org.freedesktop.Platform//25.08`) is required because user-installed apps
+resolve runtime dependencies from the user's remotes; CI integration tests use
+the same setup. No root privileges are required for the app install.
+
+The repository descriptor embeds the repository GPG key, and `flatpak install`
+validates repository and commit signatures. Do not use `--no-gpg-verify`.
+
+Run it from your application menu ("Kilo Desktop (unofficial)") or:
+
+```sh
+flatpak run io.github.dafritz84.kilo-desktop//stable
+```
+
+### Bundle (alternative)
+
+Download the bundle for a release from this repository's releases, then:
 
 ```sh
 flatpak install --user io.github.dafritz84.kilo-desktop.flatpak
 ```
 
-Run it from your application menu ("Kilo Desktop (unofficial)") or:
+Bundles are static: they do not receive updates from the `kilo-unofficial`
+remote.
+
+### Migrating from a bundle
+
+If you previously installed a versioned bundle branch (e.g. `1.0.3`), remove it
+before installing from the repository so both branches are not left installed:
 
 ```sh
-flatpak run io.github.dafritz84.kilo-desktop
+flatpak uninstall --user io.github.dafritz84.kilo-desktop//1.0.3
 ```
 
-No root privileges are required for install, update, or removal.
+Application data persists under `~/.var/app/io.github.dafritz84.kilo-desktop/`.
+If both branches are installed, use explicit `//stable` refs for `run`, `info`,
+`update`, and `uninstall`.
 
 ## Update / uninstall
 
 ```sh
-flatpak update --user io.github.dafritz84.kilo-desktop   # update
-flatpak uninstall --user io.github.dafritz84.kilo-desktop # uninstall
+flatpak update --user                                        # update all user apps
+flatpak update --user io.github.dafritz84.kilo-desktop//stable
+flatpak info --user io.github.dafritz84.kilo-desktop//stable
+flatpak uninstall --user io.github.dafritz84.kilo-desktop//stable
 ```
 
-Application data persists under `~/.var/app/io.github.dafritz84.kilo-desktop/`.
-
 The in-app updater only links to upstream `.deb`/`.rpm` downloads; ignore it.
-Updates for this package come from `flatpak update` and new bundles in this
-repository's releases.
+Updates come from the `kilo-unofficial` remote on GitHub Pages (branch
+`stable`): `flatpak update` follows new commits across upstream versions.
+Release bundles remain available for manual/offline installs.
+
+## Verification
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists kilo-unofficial https://dafritz84.github.io/kilo-desktop-flatpak/index.flatpakrepo
+flatpak remote-info --user kilo-unofficial io.github.dafritz84.kilo-desktop//stable
+flatpak install --user kilo-unofficial io.github.dafritz84.kilo-desktop//stable
+flatpak run io.github.dafritz84.kilo-desktop//stable
+flatpak update --user io.github.dafritz84.kilo-desktop//stable
+flatpak remote-info --log --user kilo-unofficial io.github.dafritz84.kilo-desktop//stable
+```
+
+To verify updates, publish a release that actually produces a new OSTree commit,
+run `flatpak update --user io.github.dafritz84.kilo-desktop//stable`, and
+compare commit hashes from `flatpak info --user` and `flatpak remote-info --log`.
+A `+pkg` tag that does not change the payload may not create a new commit and is
+not sufficient to prove updates; use a real source/version change (or changed
+metadata) for the update test.
+
+A successful install/update without `--no-gpg-verify` confirms signature
+verification; a wrong or missing signature fails with a GPG error.
 
 ## Security note: host command execution
 
@@ -87,6 +145,70 @@ Flatpak branch encodes the upstream version (`1.0.2`); `N` is the packaging
 revision. Pinned upstream artifacts (URL, size, SHA-256) live in
 [packaging/sources.yml](packaging/sources.yml) and are only changed via
 maintainer-reviewed pull requests opened by the upstream-check workflow.
+
+## Maintainer setup
+
+The signed repository is published to GitHub Pages by the "Publish Flatpak
+repository" workflow (`.github/workflows/pages.yml`) using
+[Flatter](https://github.com/andyholmes/flatter). It runs after a successful
+`Release` workflow, or manually from `main` via `workflow_dispatch`.
+
+One-time manual GitHub steps:
+
+1. Generate a dedicated signing key **outside the repository** (never commit it
+   or reuse a personal key). This creates a 10-year RSA-4096 signing key and
+   prompts for a passphrase:
+
+   ```sh
+   mkdir -m 700 "$HOME/flatter-gpg"
+   gpg --homedir "$HOME/flatter-gpg" --quick-gen-key 'Kilo Desktop Flatpak Repo <you@example.com>' rsa4096 sign 10y
+   (umask 077; gpg --homedir "$HOME/flatter-gpg" --armor --export-secret-key 'Kilo Desktop Flatpak Repo <you@example.com>' > "$HOME/flatter-gpg/secret.asc")
+   gh secret set GPG_PRIVATE_KEY < "$HOME/flatter-gpg/secret.asc"
+   shred -u "$HOME/flatter-gpg/secret.asc"
+   ```
+
+   If the key has a passphrase, also add it: `gh secret set GPG_PASSPHRASE`
+   (the signing preflight fails in the headless container without it). Export
+   the public key and back up the entire `~/flatter-gpg` directory plus its
+   revocation certificate offline. Never print the secret key to the terminal
+   or paste it into issues/logs.
+
+2. Repository → Settings → Secrets and variables → Actions: add
+   `GPG_PRIVATE_KEY` (armored secret key export) and `GPG_PASSPHRASE` when the
+   key has a passphrase. The UI can be used instead of `gh`.
+
+3. Settings → Pages → Build and deployment → Source: **GitHub Actions**. The
+   first successful run publishes to
+   `https://dafritz84.github.io/kilo-desktop-flatpak/`.
+
+4. Optionally restrict the `github-pages` environment to `main`/tags or use
+   required reviewers for stricter protection.
+
+5. Seed/republish: Actions → "Publish Flatpak repository" → Run workflow from
+   `main`, or publish a `v<upstream>+pkg<N>` tag (the workflow runs after the
+   Release workflow succeeds).
+
+## Maintenance
+
+- Keep the signing key backed up and renew/rotate it before the 10-year expiry.
+  Rotating the key changes `index.flatpakrepo`, while existing remotes keep the
+  old key. Users can accept a new key with
+  `flatpak remote-modify --user --gpg-import=/path/newkey.asc kilo-unofficial`;
+  to fully remove the old trust, uninstall/reinstall or delete and re-add the
+  remote. Avoid rotation where possible.
+- The workflow sets `cache-key: flatter` (Flatter's default) for the GitHub
+  Actions cache that carries repository history between runs. Unused caches
+  expire and the repository has a 10 GB cache limit; when the cache is evicted
+  or the key is rotated, the published repository starts from the current build
+  and old commits/objects may no longer be served (clients may re-download).
+  Rotate `cache-key` (e.g. `flatter-2`) if the repository grows too large or
+  needs a clean rebuild, and note GitHub Pages size/bandwidth guidance and
+  Flatter's throttling warning.
+- Upstream bumps continue via the existing `check-upstream` PR workflow;
+  publishing a tag triggers Release and then Pages.
+- The repository URL and remote name are fixed; do not rename them. If the
+  manifest runtime version changes, update the Flatter container tag and digest
+  in `pages.yml` (the workflow's runtime guard fails otherwise).
 
 ## Limitations
 
