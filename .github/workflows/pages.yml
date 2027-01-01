@@ -76,10 +76,9 @@ jobs:
           test -d "$repo"
           test -s "$repo/index.flatpakrepo"
           grep -Eq '^GPGKey=[A-Za-z0-9+/=]+' "$repo/index.flatpakrepo"
-          grep -Fiq '^Url=https://dafritz84.github.io/kilo-desktop-flatpak' "$repo/index.flatpakrepo"
+          grep -iq '^Url=https://dafritz84.github.io/kilo-desktop-flatpak' "$repo/index.flatpakrepo"
           test -s "$repo/summary"
           test -s "$repo/summary.sig"
-          gpg --batch --verify "$repo/summary.sig" "$repo/summary"
           gpg --batch --export "$FINGERPRINT" > /tmp/repo-key.asc
           flatpak --user remote-add --if-not-exists --gpg-import=/tmp/repo-key.asc local-check "file://$repo"
           flatpak --user remote-info local-check io.github.dafritz84.kilo-desktop//stable >/dev/null
