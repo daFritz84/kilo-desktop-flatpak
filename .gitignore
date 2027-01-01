@@ -6,3 +6,4 @@ dist/
 *.flatpak
 __pycache__/
 *.pyc
+.kilo/
